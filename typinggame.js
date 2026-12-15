@@ -850,7 +850,7 @@ function drawWordCard(w, h, now) {
   }
 
   if (current) {
-    ctx.fillStyle = '#22d3ee';
+    ctx.fillStyle = '#fb923c';
     ctx.fillText(current, cursorX, romajiY);
     // Active character underline
     ctx.fillRect(cursorX, romajiY + romajiFontSize * 0.62, Math.max(10, wCurrent), 3);
