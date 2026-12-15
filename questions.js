@@ -5,6 +5,7 @@
  */
 
 import { TOEIC_WORDS } from './toeic1000.js';
+import { JAPANESE_WORDS } from './japanese1000.js';
 
 export const WORD_PACKS = {
   japanese: {
@@ -42,6 +43,11 @@ export const WORD_PACKS = {
       { display: 'カフェラテ', reading: 'かふぇらて', kana: 'かふぇらて' },
       { display: 'アイスクリーム', reading: 'あいすくりーむ', kana: 'あいすくりーむ' },
       { display: 'チャレンジ', reading: 'ちゃれんじ', kana: 'ちゃれんじ' },
+      ...JAPANESE_WORDS.map(([display, kana]) => ({
+        display,
+        reading: kana,
+        kana,
+      })),
     ],
   },
   'en-words': {
