@@ -61,6 +61,7 @@ const statMaxComboEl = document.getElementById('statMaxCombo');
 const statKpmEl = document.getElementById('statKpm');
 const statAccuracyEl = document.getElementById('statAccuracy');
 const statBonusTimeEl = document.getElementById('statBonusTime');
+const statMissedCharsEl = document.getElementById('statMissedChars');
 
 let state = {
   mode: MODE.TITLE,
@@ -75,6 +76,7 @@ let state = {
   maxCombo: 0,
   correctKeys: 0,
   missKeys: 0,
+  missCharCounts: {},
   wordsCleared: 0,
   wordHadMiss: false,
   wordMissCount: 0,
@@ -203,6 +205,7 @@ function startGame() {
   state.maxCombo = 0;
   state.correctKeys = 0;
   state.missKeys = 0;
+  state.missCharCounts = {};
   state.wordsCleared = 0;
   state.wordMissCount = 0;
   state.shakeTime = 0;
@@ -286,6 +289,13 @@ function finishGame() {
   statAccuracyEl.textContent = `${accuracy}%`;
   statBonusTimeEl.textContent = `+${state.bonusTimeAdded}s`;
 
+  const topMissed = Object.entries(state.missCharCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([ch, cnt]) => `${ch === ' ' ? 'SPACE' : ch} (${cnt}回)`)
+    .join(' / ');
+  statMissedCharsEl.textContent = topMissed || '✨ ミスなし！';
+
   resultOverlay.classList.remove('hidden');
 }
 
@@ -340,6 +350,10 @@ function handleTypedChar(ch) {
       nextWord();
     }
   } else {
+    const expectedChar = state.matcher.getDisplayParts().current;
+    if (expectedChar) {
+      state.missCharCounts[expectedChar] = (state.missCharCounts[expectedChar] || 0) + 1;
+    }
     state.missKeys += 1;
     state.combo = 0;
     state.wordHadMiss = true;
@@ -479,17 +493,204 @@ function lerpRgb(c1, c2, t) {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
+const SOLAR_BODIES = [
+  { id: 'moon', label: '🌙 月', alt: 0.20, rx: 0.76, size: 78 },
+  { id: 'venus', label: '♀ 金星', alt: 0.31, rx: 0.72, size: 74 },
+  { id: 'mars', label: '♂ 火星', alt: 0.42, rx: 0.80, size: 70 },
+  { id: 'mercury', label: '☿ 水星', alt: 0.53, rx: 0.70, size: 60 },
+  { id: 'jupiter', label: '♃ 木星', alt: 0.64, rx: 0.78, size: 102 },
+  { id: 'saturn', label: '♄ 土星', alt: 0.75, rx: 0.74, size: 96 },
+  { id: 'uranus', label: '⛢ 天王星', alt: 0.86, rx: 0.80, size: 88 },
+  { id: 'neptune', label: '♆ 海王星', alt: 0.96, rx: 0.73, size: 82 },
+];
+
+function drawVectorPlanet(id, x, y, r) {
+  skyCtx.save();
+  skyCtx.translate(x, y);
+
+  if (id === 'venus') {
+    const g = skyCtx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.2, 0, 0, r);
+    g.addColorStop(0, '#fef08a');
+    g.addColorStop(1, '#d97706');
+    skyCtx.fillStyle = g;
+    skyCtx.beginPath();
+    skyCtx.arc(0, 0, r, 0, Math.PI * 2);
+    skyCtx.fill();
+    skyCtx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+    skyCtx.beginPath();
+    skyCtx.ellipse(0, -r * 0.25, r * 0.72, r * 0.14, 0.1, 0, Math.PI * 2);
+    skyCtx.ellipse(0, r * 0.22, r * 0.65, r * 0.12, -0.08, 0, Math.PI * 2);
+    skyCtx.fill();
+  } else if (id === 'mars') {
+    const g = skyCtx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.2, 0, 0, r);
+    g.addColorStop(0, '#fb923c');
+    g.addColorStop(1, '#9a3412');
+    skyCtx.fillStyle = g;
+    skyCtx.beginPath();
+    skyCtx.arc(0, 0, r, 0, Math.PI * 2);
+    skyCtx.fill();
+    skyCtx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    skyCtx.beginPath();
+    skyCtx.ellipse(0, -r * 0.78, r * 0.34, r * 0.14, 0, 0, Math.PI * 2);
+    skyCtx.fill();
+    skyCtx.fillStyle = 'rgba(124, 45, 18, 0.45)';
+    skyCtx.beginPath();
+    skyCtx.arc(-r * 0.25, r * 0.15, r * 0.18, 0, Math.PI * 2);
+    skyCtx.arc(r * 0.3, -r * 0.1, r * 0.12, 0, Math.PI * 2);
+    skyCtx.fill();
+  } else if (id === 'mercury') {
+    const g = skyCtx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.2, 0, 0, r);
+    g.addColorStop(0, '#cbd5e1');
+    g.addColorStop(1, '#475569');
+    skyCtx.fillStyle = g;
+    skyCtx.beginPath();
+    skyCtx.arc(0, 0, r, 0, Math.PI * 2);
+    skyCtx.fill();
+    skyCtx.fillStyle = 'rgba(30, 41, 59, 0.35)';
+    skyCtx.beginPath();
+    skyCtx.arc(-r * 0.3, -r * 0.1, r * 0.18, 0, Math.PI * 2);
+    skyCtx.arc(r * 0.25, r * 0.25, r * 0.22, 0, Math.PI * 2);
+    skyCtx.arc(r * 0.18, -r * 0.4, r * 0.11, 0, Math.PI * 2);
+    skyCtx.fill();
+  } else if (id === 'jupiter') {
+    skyCtx.beginPath();
+    skyCtx.arc(0, 0, r, 0, Math.PI * 2);
+    skyCtx.clip();
+    const g = skyCtx.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, '#fde68a');
+    g.addColorStop(0.28, '#d97706');
+    g.addColorStop(0.5, '#fef3c7');
+    g.addColorStop(0.74, '#b45309');
+    g.addColorStop(1, '#f59e0b');
+    skyCtx.fillStyle = g;
+    skyCtx.fillRect(-r, -r, r * 2, r * 2);
+    // Great Red Spot
+    skyCtx.fillStyle = '#dc2626';
+    skyCtx.beginPath();
+    skyCtx.ellipse(r * 0.26, r * 0.22, r * 0.24, r * 0.13, -0.1, 0, Math.PI * 2);
+    skyCtx.fill();
+  } else if (id === 'saturn') {
+    const g = skyCtx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.2, 0, 0, r * 0.72);
+    g.addColorStop(0, '#fef08a');
+    g.addColorStop(1, '#b45309');
+    skyCtx.fillStyle = g;
+    skyCtx.beginPath();
+    skyCtx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
+    skyCtx.fill();
+    skyCtx.strokeStyle = 'rgba(253, 224, 71, 0.8)';
+    skyCtx.lineWidth = Math.max(3, r * 0.12);
+    skyCtx.beginPath();
+    skyCtx.ellipse(0, 0, r * 1.15, r * 0.28, -0.25, 0, Math.PI * 2);
+    skyCtx.stroke();
+  } else if (id === 'neptune') {
+    const g = skyCtx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.2, 0, 0, r);
+    g.addColorStop(0, '#60a5fa');
+    g.addColorStop(1, '#1e3a8a');
+    skyCtx.fillStyle = g;
+    skyCtx.beginPath();
+    skyCtx.arc(0, 0, r, 0, Math.PI * 2);
+    skyCtx.fill();
+    skyCtx.fillStyle = 'rgba(191, 219, 254, 0.35)';
+    skyCtx.beginPath();
+    skyCtx.ellipse(-r * 0.15, -r * 0.2, r * 0.55, r * 0.1, 0.08, 0, Math.PI * 2);
+    skyCtx.fill();
+  }
+  skyCtx.restore();
+}
+
+function drawSatellite(x, y) {
+  skyCtx.save();
+  skyCtx.translate(x, y);
+  skyCtx.rotate(-0.22);
+  // Solar panels
+  skyCtx.fillStyle = '#2563eb';
+  skyCtx.strokeStyle = '#93c5fd';
+  skyCtx.lineWidth = 1.5;
+  skyCtx.fillRect(-34, -8, 22, 16);
+  skyCtx.strokeRect(-34, -8, 22, 16);
+  skyCtx.fillRect(12, -8, 22, 16);
+  skyCtx.strokeRect(12, -8, 22, 16);
+  // Gold body
+  skyCtx.fillStyle = '#facc15';
+  skyCtx.fillRect(-10, -10, 20, 20);
+  // Dish
+  skyCtx.strokeStyle = '#e2e8f0';
+  skyCtx.beginPath();
+  skyCtx.arc(0, 14, 7, Math.PI * 1.1, Math.PI * 1.9);
+  skyCtx.stroke();
+  skyCtx.restore();
+}
+
+function drawSpaceship(x, y) {
+  skyCtx.save();
+  skyCtx.translate(x, y);
+  skyCtx.rotate(0.55);
+  // Flame
+  skyCtx.fillStyle = '#fb923c';
+  skyCtx.beginPath();
+  skyCtx.moveTo(-6, 16);
+  skyCtx.lineTo(0, 30);
+  skyCtx.lineTo(6, 16);
+  skyCtx.closePath();
+  skyCtx.fill();
+  // Fins
+  skyCtx.fillStyle = '#0284c7';
+  skyCtx.beginPath();
+  skyCtx.moveTo(-9, 6);
+  skyCtx.lineTo(-17, 17);
+  skyCtx.lineTo(-7, 15);
+  skyCtx.moveTo(9, 6);
+  skyCtx.lineTo(17, 17);
+  skyCtx.lineTo(7, 15);
+  skyCtx.fill();
+  // Body
+  skyCtx.fillStyle = '#f8fafc';
+  skyCtx.beginPath();
+  skyCtx.ellipse(0, 0, 10, 19, 0, 0, Math.PI * 2);
+  skyCtx.fill();
+  // Window
+  skyCtx.fillStyle = '#22d3ee';
+  skyCtx.beginPath();
+  skyCtx.arc(0, -4, 4.5, 0, Math.PI * 2);
+  skyCtx.fill();
+  skyCtx.restore();
+}
+
+function drawUfo(x, y, now) {
+  skyCtx.save();
+  skyCtx.translate(x, y + Math.sin(now * 0.005) * 4);
+  // Dome
+  skyCtx.fillStyle = 'rgba(103, 232, 249, 0.85)';
+  skyCtx.beginPath();
+  skyCtx.arc(0, -4, 13, Math.PI, 0);
+  skyCtx.fill();
+  // Saucer
+  skyCtx.fillStyle = '#94a3b8';
+  skyCtx.beginPath();
+  skyCtx.ellipse(0, 0, 26, 8, 0, 0, Math.PI * 2);
+  skyCtx.fill();
+  // Lights
+  const colors = ['#fde047', '#34d399', '#fb7185'];
+  for (let i = -1; i <= 1; i++) {
+    skyCtx.fillStyle = colors[i + 1];
+    skyCtx.beginPath();
+    skyCtx.arc(i * 12, 1, 2.5, 0, Math.PI * 2);
+    skyCtx.fill();
+  }
+  skyCtx.restore();
+}
+
 function drawSkyBackground(w, h, now) {
   const alt = state.birdAltitude;
-  // Sky stops: 0 = daytime sky, 0.45 = stratosphere twilight, 1.0 = deep space
+  // Sky stops: 0 = daytime sky, 0.20 = stratosphere, 0.35+ = deep space
   const skyTop =
-    alt < 0.45
-      ? lerpRgb([14, 116, 174], [30, 27, 75], alt / 0.45)
-      : lerpRgb([30, 27, 75], [2, 6, 23], (alt - 0.45) / 0.55);
+    alt < 0.22
+      ? lerpRgb([14, 116, 174], [30, 27, 75], alt / 0.22)
+      : lerpRgb([30, 27, 75], [2, 6, 23], Math.min(1, (alt - 0.22) / 0.25));
   const skyBot =
-    alt < 0.45
-      ? lerpRgb([56, 189, 248], [67, 56, 202], alt / 0.45)
-      : lerpRgb([67, 56, 202], [15, 23, 42], (alt - 0.45) / 0.55);
+    alt < 0.22
+      ? lerpRgb([56, 189, 248], [67, 56, 202], alt / 0.22)
+      : lerpRgb([67, 56, 202], [15, 23, 42], Math.min(1, (alt - 0.22) / 0.25));
 
   const grad = skyCtx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, skyTop);
@@ -497,8 +698,8 @@ function drawSkyBackground(w, h, now) {
   skyCtx.fillStyle = grad;
   skyCtx.fillRect(0, 0, w, h);
 
-  // Twinkling stars (fade in above alt 0.2)
-  const starAlphaBase = Math.max(0, Math.min(1, (alt - 0.2) / 0.45));
+  // Twinkling stars (fade in above alt 0.12)
+  const starAlphaBase = Math.max(0, Math.min(1, (alt - 0.12) / 0.2));
   if (starAlphaBase > 0.01) {
     for (const s of STARS) {
       const twinkle = 0.45 + 0.55 * Math.sin(now * 0.003 + s.phase);
@@ -509,38 +710,65 @@ function drawSkyBackground(w, h, now) {
     }
   }
 
-  // Crescent Moon sprite (appears at mid-high altitude)
-  const moonAlpha = Math.max(0, Math.min(1, (alt - 0.28) / 0.3));
-  if (moonAlpha > 0.01 && SPRITES.moon.complete && SPRITES.moon.naturalWidth > 0) {
-    skyCtx.save();
-    skyCtx.globalAlpha = moonAlpha * 0.92;
-    const mSize = Math.min(96, h * 0.36);
-    skyCtx.drawImage(SPRITES.moon, w * 0.72 - mSize / 2, h * 0.32 - mSize / 2 + alt * 18, mSize, mSize);
-    skyCtx.restore();
-  }
-
-  // Ringed Planet sprite (appears in outer space)
-  const spaceAlpha = Math.max(0, Math.min(1, (alt - 0.65) / 0.3));
-  if (spaceAlpha > 0.01 && SPRITES.planet.complete && SPRITES.planet.naturalWidth > 0) {
-    skyCtx.save();
-    skyCtx.globalAlpha = spaceAlpha * 0.95;
-    const pSize = Math.min(116, h * 0.42);
-    skyCtx.drawImage(SPRITES.planet, w * 0.86 - pSize / 2, h * 0.48 - pSize / 2, pSize, pSize);
-    skyCtx.restore();
-  }
-
-  // Cloud sprites (fade out as bird enters space)
-  const cloudAlpha = Math.max(0, 1 - alt * 1.35) * 0.88;
+  // Cloud sprites (fade out above alt 0.22)
+  const cloudAlpha = Math.max(0, 1 - alt / 0.22) * 0.88;
   if (cloudAlpha > 0.01 && SPRITES.cloud.complete && SPRITES.cloud.naturalWidth > 0) {
     skyCtx.save();
     skyCtx.globalAlpha = cloudAlpha;
     for (const c of CLOUDS) {
       const cw = 96 * c.scale;
       const cx = (((c.rx + now * 0.000018 * c.speed * 60) % 1.25) - 0.12) * w;
-      const cy = c.ry * h + alt * h * 0.4;
+      const cy = c.ry * h + alt * h * 1.4;
       skyCtx.drawImage(SPRITES.cloud, cx - cw / 2, cy - cw / 2, cw, cw);
     }
     skyCtx.restore();
+  }
+
+  // Solar System progression: Moon -> Venus -> Mars -> Mercury -> Jupiter -> Saturn -> Uranus -> Neptune
+  for (const body of SOLAR_BODIES) {
+    const delta = alt - body.alt;
+    if (Math.abs(delta) > 0.16) continue;
+    const progress = (delta + 0.16) / 0.32; // 0 (top) -> 1 (bottom)
+    const alpha = Math.sin(progress * Math.PI);
+    const bx = w * body.rx;
+    const by = lerp(-body.size * 0.6, h + body.size * 0.6, progress);
+
+    skyCtx.save();
+    skyCtx.globalAlpha = Math.max(0, Math.min(1, alpha * 1.1));
+    if (body.id === 'moon' && SPRITES.moon.complete && SPRITES.moon.naturalWidth > 0) {
+      skyCtx.drawImage(SPRITES.moon, bx - body.size / 2, by - body.size / 2, body.size, body.size);
+    } else if (body.id === 'uranus' && SPRITES.planet.complete && SPRITES.planet.naturalWidth > 0) {
+      skyCtx.drawImage(SPRITES.planet, bx - body.size / 2, by - body.size / 2, body.size, body.size);
+    } else {
+      drawVectorPlanet(body.id, bx, by, body.size * 0.45);
+    }
+    // Planet name label
+    skyCtx.fillStyle = 'rgba(248, 250, 252, 0.9)';
+    skyCtx.font = '700 12px "M PLUS Rounded 1c", system-ui, sans-serif';
+    skyCtx.textAlign = 'center';
+    skyCtx.fillText(body.label, bx, by + body.size * 0.56);
+    skyCtx.restore();
+  }
+
+  // Artificial Satellite (alt 0.14 - 0.34)
+  if (alt >= 0.14 && alt <= 0.34) {
+    const sx = ((now * 0.04) % (w + 120)) - 60;
+    const sy = h * 0.36;
+    drawSatellite(sx, sy);
+  }
+
+  // Spaceship (alt 0.36 - 0.62)
+  if (alt >= 0.36 && alt <= 0.62) {
+    const rx = ((now * 0.055) % (w + 140)) - 70;
+    const ry = h * 0.68 - (rx / w) * h * 0.35;
+    drawSpaceship(rx, ry);
+  }
+
+  // UFO (alt 0.58 - 0.92)
+  if (alt >= 0.58 && alt <= 0.92) {
+    const ux = w - (((now * 0.045) % (w + 140)) - 70);
+    const uy = h * 0.38;
+    drawUfo(ux, uy, now);
   }
 }
 
@@ -892,7 +1120,7 @@ function tick(now) {
   if (state.birdHop > 0) {
     state.birdHop = Math.max(0, state.birdHop - dt * 5);
   }
-  const spaceThreshold = Math.max(2000, state.timeLimit * 45);
+  const spaceThreshold = Math.max(4000, state.timeLimit * 90);
   const targetAlt = Math.min(1, state.score / spaceThreshold);
   state.birdAltitude += (targetAlt - state.birdAltitude) * Math.min(1, dt * 3.5);
 
