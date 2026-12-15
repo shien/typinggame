@@ -18,6 +18,10 @@
         </h1>
       </div>
       <div class="topbar-right">
+        <div id="gameControls" class="game-controls hidden">
+          <button id="btnPause" class="ctrl-btn" type="button" title="一時停止">⏸️ PAUSE</button>
+          <button id="btnExit" class="ctrl-btn ctrl-exit" type="button" title="やめる">🚪 EXIT</button>
+        </div>
         <div class="best-pill" title="自己ベスト">
           <span>BEST</span>
           <span id="bestScoreValue">0</span>
@@ -90,6 +94,21 @@
         </div>
       </section>
 
+      <!-- Pause Overlay -->
+      <section id="pauseOverlay" class="overlay hidden" aria-label="一時停止">
+        <div class="card" style="max-width: 380px;">
+          <div class="card-badge">PAUSED</div>
+          <h2>⏸️ 一時停止中</h2>
+          <p class="card-desc">タイマーを止めています。準備ができたら再開できます。</p>
+          <button id="btnResume" class="primary-btn" type="button">
+            ▶️ 再開 (Enter / Space)
+          </button>
+          <button id="btnPauseExit" class="secondary-btn" type="button">
+            🚪 やめる / EXIT (Esc)
+          </button>
+        </div>
+      </section>
+
       <!-- Result Overlay -->
       <section id="resultOverlay" class="overlay hidden" aria-label="リザルト">
         <div class="card">
@@ -118,6 +137,10 @@
             <div class="stat-box">
               <div id="statAccuracy" class="stat-value">100%</div>
               <div class="stat-label">🎯 正確率</div>
+            </div>
+            <div class="stat-box wide">
+              <div id="statBonusTime" class="stat-value">+0s</div>
+              <div class="stat-label">⏱️ 50コンボごとの増加時間</div>
             </div>
           </div>
 

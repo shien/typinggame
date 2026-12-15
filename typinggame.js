@@ -7,6 +7,7 @@ const STORAGE_BEST_KEY = 'typinggame_best_v1';
 const MODE = {
   TITLE: 'title',
   PLAYING: 'playing',
+  PAUSED: 'paused',
   FINISH: 'finish',
 };
 
@@ -16,7 +17,13 @@ const stage = document.getElementById('stage');
 const mobileInput = document.getElementById('mobileInput');
 
 const startOverlay = document.getElementById('startOverlay');
+const pauseOverlay = document.getElementById('pauseOverlay');
 const resultOverlay = document.getElementById('resultOverlay');
+const gameControls = document.getElementById('gameControls');
+const btnPause = document.getElementById('btnPause');
+const btnExit = document.getElementById('btnExit');
+const btnResume = document.getElementById('btnResume');
+const btnPauseExit = document.getElementById('btnPauseExit');
 const bestScoreEl = document.getElementById('bestScoreValue');
 const btnMute = document.getElementById('btnMute');
 const btnStart = document.getElementById('btnStart');
@@ -34,6 +41,7 @@ const statWordsEl = document.getElementById('statWords');
 const statMaxComboEl = document.getElementById('statMaxCombo');
 const statKpmEl = document.getElementById('statKpm');
 const statAccuracyEl = document.getElementById('statAccuracy');
+const statBonusTimeEl = document.getElementById('statBonusTime');
 
 let state = {
   mode: MODE.TITLE,
@@ -41,6 +49,7 @@ let state = {
   enWordMode: 'normal',
   timeLimit: 60,
   timeLeft: 60,
+  bonusTimeAdded: 0,
   lastFrameTime: 0,
   score: 0,
   combo: 0,
@@ -55,10 +64,27 @@ let state = {
   matcher: null,
   shakeTime: 0,
   comboPulse: 0,
+  birdAltitude: 0,
+  birdFlap: 0,
+  birdHop: 0,
   popups: [],
   width: 800,
   height: 500,
 };
+
+const STARS = Array.from({ length: 55 }, (_, i) => ({
+  rx: ((i * 137.5) % 100) / 100,
+  ry: ((i * 73.1) % 100) / 100,
+  size: 1 + (i % 3) * 0.75,
+  phase: i * 0.9,
+}));
+
+const CLOUDS = Array.from({ length: 6 }, (_, i) => ({
+  rx: (i * 0.21) % 1.2,
+  ry: 0.15 + (i % 3) * 0.16,
+  scale: 0.75 + (i % 3) * 0.25,
+  speed: 0.008 + (i % 2) * 0.005,
+}));
 
 function isTestMode() {
   return (
@@ -132,9 +158,15 @@ function nextWord() {
   state.wordMissCount = 0;
 }
 
+function syncControlsVisibility() {
+  const inRun = state.mode === MODE.PLAYING || state.mode === MODE.PAUSED;
+  gameControls.classList.toggle('hidden', !inRun);
+}
+
 function startGame() {
   state.mode = MODE.PLAYING;
   state.timeLeft = state.timeLimit;
+  state.bonusTimeAdded = 0;
   state.lastFrameTime = performance.now();
   state.score = 0;
   state.combo = 0;
@@ -145,23 +177,48 @@ function startGame() {
   state.wordMissCount = 0;
   state.shakeTime = 0;
   state.comboPulse = 0;
+  state.birdAltitude = 0;
+  state.birdFlap = 0;
+  state.birdHop = 0;
   state.popups = [];
   state.queue = buildQuestionQueue();
   state.queueIndex = 0;
   nextWord();
 
   startOverlay.classList.add('hidden');
+  pauseOverlay.classList.add('hidden');
   resultOverlay.classList.add('hidden');
+  syncControlsVisibility();
   if (document.activeElement instanceof HTMLElement) {
     document.activeElement.blur();
   }
   sound.ensureContext();
 }
 
+function pauseGame() {
+  if (state.mode !== MODE.PLAYING) return;
+  state.mode = MODE.PAUSED;
+  pauseOverlay.classList.remove('hidden');
+  syncControlsVisibility();
+}
+
+function resumeGame() {
+  if (state.mode !== MODE.PAUSED) return;
+  state.mode = MODE.PLAYING;
+  state.lastFrameTime = performance.now();
+  pauseOverlay.classList.add('hidden');
+  syncControlsVisibility();
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
+}
+
 function showTitle() {
   state.mode = MODE.TITLE;
+  pauseOverlay.classList.add('hidden');
   resultOverlay.classList.add('hidden');
   startOverlay.classList.remove('hidden');
+  syncControlsVisibility();
   updateBestHeader();
 }
 
@@ -177,8 +234,10 @@ function computeRank(kpm, accuracy) {
 function finishGame() {
   if (state.mode === MODE.FINISH) return;
   state.mode = MODE.FINISH;
+  pauseOverlay.classList.add('hidden');
+  syncControlsVisibility();
 
-  const elapsed = Math.max(1, state.timeLimit - state.timeLeft);
+  const elapsed = Math.max(1, state.timeLimit + state.bonusTimeAdded - state.timeLeft);
   const totalKeys = state.correctKeys + state.missKeys;
   const accuracy = totalKeys > 0 ? Math.round((state.correctKeys / totalKeys) * 100) : 100;
   const kpm = Math.round((state.correctKeys / elapsed) * 60);
@@ -195,6 +254,7 @@ function finishGame() {
   statMaxComboEl.textContent = String(state.maxCombo);
   statKpmEl.textContent = String(kpm);
   statAccuracyEl.textContent = `${accuracy}%`;
+  statBonusTimeEl.textContent = `+${state.bonusTimeAdded}s`;
 
   resultOverlay.classList.remove('hidden');
 }
@@ -223,7 +283,15 @@ function handleTypedChar(ch) {
     const multiplier = 1 + Math.floor(state.combo / 10) * 0.25;
     state.score += Math.round(10 * multiplier);
     state.comboPulse = 1;
+    state.birdFlap = 1;
+    state.birdHop = 1;
     sound.playHit(state.combo);
+
+    if (state.combo > 0 && state.combo % 50 === 0) {
+      state.timeLeft += 1;
+      state.bonusTimeAdded += 1;
+      addPopup('⏱️ +1s', '#fde047');
+    }
 
     if (ch === ' ') {
       state.wordMissCount = 0;
@@ -265,6 +333,17 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  if (state.mode === MODE.PAUSED) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      resumeGame();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      showTitle();
+    }
+    return;
+  }
+
   if (state.mode === MODE.FINISH) {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -279,7 +358,7 @@ window.addEventListener('keydown', (e) => {
   // Playing mode
   if (e.key === 'Escape') {
     e.preventDefault();
-    showTitle();
+    pauseGame();
     return;
   }
 
@@ -349,20 +428,95 @@ btnMute.addEventListener('click', () => {
 btnStart.addEventListener('click', startGame);
 btnRetry.addEventListener('click', startGame);
 btnBackToTitle.addEventListener('click', showTitle);
+btnPause.addEventListener('click', pauseGame);
+btnExit.addEventListener('click', showTitle);
+btnResume.addEventListener('click', resumeGame);
+btnPauseExit.addEventListener('click', showTitle);
 
 window.addEventListener('resize', resizeCanvas);
 
 // --- Canvas Rendering ---
 
-function drawBackground(w, h) {
-  const grad = ctx.createRadialGradient(w * 0.5, h * 0.35, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-  grad.addColorStop(0, '#131d36');
-  grad.addColorStop(1, '#090e1a');
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function lerpRgb(c1, c2, t) {
+  const r = Math.round(lerp(c1[0], c2[0], t));
+  const g = Math.round(lerp(c1[1], c2[1], t));
+  const b = Math.round(lerp(c1[2], c2[2], t));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function drawBackground(w, h, now) {
+  const alt = state.birdAltitude;
+  // Sky stops: 0 = daytime sky, 0.45 = stratosphere twilight, 1.0 = deep space
+  const skyTop =
+    alt < 0.45
+      ? lerpRgb([12, 74, 110], [30, 27, 75], alt / 0.45)
+      : lerpRgb([30, 27, 75], [2, 6, 23], (alt - 0.45) / 0.55);
+  const skyBot =
+    alt < 0.45
+      ? lerpRgb([14, 116, 144], [67, 56, 202], alt / 0.45)
+      : lerpRgb([67, 56, 202], [15, 23, 42], (alt - 0.45) / 0.55);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, skyTop);
+  grad.addColorStop(1, skyBot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
+  // Twinkling stars (fade in above alt 0.25)
+  const starAlphaBase = Math.max(0, Math.min(1, (alt - 0.25) / 0.45));
+  if (starAlphaBase > 0.01) {
+    for (const s of STARS) {
+      const twinkle = 0.45 + 0.55 * Math.sin(now * 0.003 + s.phase);
+      ctx.fillStyle = `rgba(248, 250, 252, ${starAlphaBase * twinkle})`;
+      ctx.beginPath();
+      ctx.arc(s.rx * w, s.ry * h, s.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Ringed planet & crescent moon in space (fade in above alt 0.7)
+  const spaceAlpha = Math.max(0, Math.min(1, (alt - 0.7) / 0.3));
+  if (spaceAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = spaceAlpha * 0.85;
+    const px = w * 0.86;
+    const py = h * 0.24;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(px, py, 22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(165, 243, 252, 0.75)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(px, py, 38, 10, -0.35, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Soft clouds (fade out as bird enters space)
+  const cloudAlpha = Math.max(0, 1 - alt * 1.45) * 0.26;
+  if (cloudAlpha > 0.01) {
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 255, 255, ${cloudAlpha})`;
+    for (const c of CLOUDS) {
+      const cx = ((c.rx + (now * 0.00002 * c.speed * 60)) % 1.2 - 0.1) * w;
+      const cy = c.ry * h + alt * h * 0.35;
+      const r = 24 * c.scale;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
+      ctx.arc(cx + r * 1.7, cy, r * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   // Subtle grid
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
   ctx.lineWidth = 1;
   const step = 44;
   ctx.beginPath();
@@ -375,6 +529,119 @@ function drawBackground(w, h) {
     ctx.lineTo(w, y);
   }
   ctx.stroke();
+}
+
+function drawBird(w, h, now) {
+  const groundY = h * 0.84;
+  const spaceY = h * 0.22;
+  const trackX = 20;
+
+  // Altitude gauge on left edge
+  ctx.save();
+  ctx.strokeStyle = 'rgba(248, 250, 252, 0.22)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(trackX, spaceY);
+  ctx.lineTo(trackX, groundY);
+  ctx.stroke();
+
+  const markerY = groundY - (groundY - spaceY) * state.birdAltitude;
+  ctx.strokeStyle = state.birdAltitude >= 0.95 ? '#fde047' : '#22d3ee';
+  ctx.beginPath();
+  ctx.moveTo(trackX, groundY);
+  ctx.lineTo(trackX, markerY);
+  ctx.stroke();
+
+  ctx.font = '14px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🌌', trackX, spaceY - 14);
+  ctx.fillText('🌱', trackX, groundY + 14);
+
+  // Bird position
+  const cardW = Math.min(720, w - 32);
+  const cardLeft = (w - cardW) / 2;
+  const birdX = cardLeft > 72 ? Math.max(58, cardLeft * 0.55) : Math.max(50, w * 0.09);
+  const hopOffset = Math.sin(state.birdHop * Math.PI) * 10;
+  const gentleBob = Math.sin(now * 0.004) * 3;
+  const birdY = markerY - hopOffset + gentleBob;
+
+  // Stardust trail near/in space
+  if (state.birdAltitude >= 0.75) {
+    ctx.fillStyle = state.birdAltitude >= 0.98 ? '#fde047' : '#67e8f9';
+    for (let i = 1; i <= 3; i++) {
+      ctx.globalAlpha = 0.7 - i * 0.18;
+      ctx.beginPath();
+      ctx.arc(birdX - 18 - i * 9, birdY + Math.sin(now * 0.01 + i) * 3, 3 - i * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.translate(birdX, birdY);
+
+  // Tail feathers
+  ctx.fillStyle = '#0284c7';
+  ctx.beginPath();
+  ctx.moveTo(-12, 2);
+  ctx.lineTo(-24, -5);
+  ctx.lineTo(-21, 5);
+  ctx.closePath();
+  ctx.fill();
+
+  // Body
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 15, 11, -0.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Belly highlight
+  ctx.fillStyle = '#e0f2fe';
+  ctx.beginPath();
+  ctx.ellipse(2, 5, 10, 6, -0.1, 0, Math.PI);
+  ctx.fill();
+
+  // Head
+  ctx.fillStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.arc(10, -6, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Eye
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.arc(13, -7.5, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(13.7, -8.2, 0.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Beak
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  ctx.moveTo(17, -7);
+  ctx.lineTo(24, -4.5);
+  ctx.lineTo(17, -2);
+  ctx.closePath();
+  ctx.fill();
+
+  // Animated flapping wing (flaps sharply on keystroke, gentle glide when idle)
+  const flapAngle =
+    state.birdFlap > 0
+      ? Math.sin(state.birdFlap * Math.PI * 2.5) * 0.95 - 0.35
+      : Math.sin(now * 0.005) * 0.2 - 0.15;
+  ctx.save();
+  ctx.translate(-2, 0);
+  ctx.rotate(flapAngle);
+  ctx.fillStyle = '#0ea5e9';
+  ctx.beginPath();
+  ctx.ellipse(-2, -4, 9, 5, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
 }
 
 function drawRoundedRect(x, y, w, h, r) {
@@ -630,6 +897,16 @@ function tick(now) {
   if (state.comboPulse > 0) {
     state.comboPulse = Math.max(0, state.comboPulse - dt * 5);
   }
+  if (state.birdFlap > 0) {
+    state.birdFlap = Math.max(0, state.birdFlap - dt * 4.2);
+  }
+  if (state.birdHop > 0) {
+    state.birdHop = Math.max(0, state.birdHop - dt * 5);
+  }
+  const spaceThreshold = Math.max(2000, state.timeLimit * 45);
+  const targetAlt = Math.min(1, state.score / spaceThreshold);
+  state.birdAltitude += (targetAlt - state.birdAltitude) * Math.min(1, dt * 3.5);
+
   for (let i = state.popups.length - 1; i >= 0; i--) {
     const p = state.popups[i];
     p.y -= dt * 42;
@@ -639,8 +916,9 @@ function tick(now) {
     }
   }
 
-  drawBackground(state.width, state.height);
-  if (state.mode === MODE.PLAYING || state.mode === MODE.FINISH) {
+  drawBackground(state.width, state.height, now);
+  if (state.mode === MODE.PLAYING || state.mode === MODE.PAUSED || state.mode === MODE.FINISH) {
+    drawBird(state.width, state.height, now);
     drawHud(state.width);
     drawWordCard(state.width, state.height, now);
     drawPopups();

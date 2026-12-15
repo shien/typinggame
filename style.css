@@ -87,6 +87,47 @@ body {
   gap: 10px;
 }
 
+.game-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.game-controls.hidden {
+  display: none;
+}
+
+.ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(99, 102, 241, 0.2);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.ctrl-btn:hover {
+  background: rgba(99, 102, 241, 0.35);
+  border-color: rgba(99, 102, 241, 0.65);
+}
+
+.ctrl-btn.ctrl-exit {
+  background: rgba(251, 113, 133, 0.16);
+  border-color: rgba(251, 113, 133, 0.35);
+  color: #fecdd3;
+}
+
+.ctrl-btn.ctrl-exit:hover {
+  background: rgba(251, 113, 133, 0.3);
+  border-color: rgba(251, 113, 133, 0.65);
+}
+
 .best-pill {
   display: inline-flex;
   align-items: center;
@@ -336,6 +377,10 @@ body {
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 10px 12px;
+}
+
+.stat-box.wide {
+  grid-column: span 2;
 }
 
 .stat-value {
