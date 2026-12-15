@@ -62,6 +62,7 @@ const statKpmEl = document.getElementById('statKpm');
 const statAccuracyEl = document.getElementById('statAccuracy');
 const statBonusTimeEl = document.getElementById('statBonusTime');
 const statMissedCharsEl = document.getElementById('statMissedChars');
+const statAltitudeEl = document.getElementById('statAltitude');
 
 let state = {
   mode: MODE.TITLE,
@@ -264,6 +265,25 @@ function computeRank(kpm, accuracy) {
   return 'D';
 }
 
+function formatAltitude(alt) {
+  if (alt <= 0.0001) return '1 m · 🌱 地上';
+  if (alt < 0.14) {
+    const meters = Math.max(1, Math.round(1 + (alt / 0.14) * 99999));
+    return meters < 1000 ? `${meters} m · ☁️ 空` : `${Math.round(meters / 1000)} km · ☁️ 空`;
+  }
+  if (alt < 0.25) {
+    const km = Math.round(100 + ((alt - 0.14) / 0.11) * 384300);
+    return `${km.toLocaleString()} km · 🌙 月エリア`;
+  }
+  if (alt < 0.36) return '4,140万 km · ♀ 金星エリア';
+  if (alt < 0.47) return '7,830万 km · ♂ 火星エリア';
+  if (alt < 0.58) return '9,170万 km · ☿ 水星エリア';
+  if (alt < 0.70) return '6.3億 km · ♃ 木星エリア';
+  if (alt < 0.81) return '12.8億 km · ♄ 土星エリア';
+  if (alt < 0.91) return '27.2億 km · ⛢ 天王星エリア';
+  return '43.5億 km · ♆ 海王星エリア';
+}
+
 function finishGame() {
   if (state.mode === MODE.FINISH) return;
   state.mode = MODE.FINISH;
@@ -288,6 +308,10 @@ function finishGame() {
   statKpmEl.textContent = String(kpm);
   statAccuracyEl.textContent = `${accuracy}%`;
   statBonusTimeEl.textContent = `+${state.bonusTimeAdded}s`;
+
+  const spaceThreshold = Math.max(4000, state.timeLimit * 90);
+  const finalAlt = Math.max(state.birdAltitude, Math.min(1, state.score / spaceThreshold));
+  statAltitudeEl.textContent = formatAltitude(finalAlt);
 
   const topMissed = Object.entries(state.missCharCounts)
     .sort((a, b) => b[1] - a[1])
