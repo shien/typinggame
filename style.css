@@ -167,6 +167,30 @@ body {
   overflow: hidden;
 }
 
+.split-layout {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+}
+
+.sky-pane {
+  position: relative;
+  flex: 0 0 46%;
+  min-height: 165px;
+  overflow: hidden;
+  border-bottom: 2px solid rgba(56, 189, 248, 0.35);
+}
+
+.typing-pane {
+  position: relative;
+  flex: 1 1 54%;
+  min-height: 195px;
+  overflow: hidden;
+  background: #090e1a;
+}
+
+#skyCanvas,
 #typinggame {
   display: block;
   width: 100%;

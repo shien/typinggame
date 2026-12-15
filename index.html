@@ -33,7 +33,14 @@
     </header>
 
     <main class="stage" id="stage">
-      <canvas id="typinggame"></canvas>
+      <div class="split-layout">
+        <div class="sky-pane" id="skyPane">
+          <canvas id="skyCanvas"></canvas>
+        </div>
+        <div class="typing-pane" id="typingPane">
+          <canvas id="typinggame"></canvas>
+        </div>
+      </div>
       <input
         id="mobileInput"
         class="mobile-input"

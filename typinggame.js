@@ -11,10 +11,29 @@ const MODE = {
   FINISH: 'finish',
 };
 
+const skyPane = document.getElementById('skyPane');
+const skyCanvas = document.getElementById('skyCanvas');
+const skyCtx = skyCanvas.getContext('2d');
+const typingPane = document.getElementById('typingPane');
 const canvas = document.getElementById('typinggame');
 const ctx = canvas.getContext('2d');
 const stage = document.getElementById('stage');
 const mobileInput = document.getElementById('mobileInput');
+
+function loadSprite(src) {
+  const img = new Image();
+  img.src = src;
+  return img;
+}
+
+const SPRITES = {
+  birdUp: loadSprite('images/bird-up.png'),
+  birdMid: loadSprite('images/bird-mid.png'),
+  birdDown: loadSprite('images/bird-down.png'),
+  cloud: loadSprite('images/cloud.png'),
+  moon: loadSprite('images/moon.png'),
+  planet: loadSprite('images/planet.png'),
+};
 
 const startOverlay = document.getElementById('startOverlay');
 const pauseOverlay = document.getElementById('pauseOverlay');
@@ -67,9 +86,12 @@ let state = {
   birdAltitude: 0,
   birdFlap: 0,
   birdHop: 0,
+  flapPhase: 0,
   popups: [],
+  skyWidth: 800,
+  skyHeight: 260,
   width: 800,
-  height: 500,
+  height: 300,
 };
 
 const STARS = Array.from({ length: 55 }, (_, i) => ({
@@ -130,10 +152,18 @@ function updateMuteIcon() {
 }
 
 function resizeCanvas() {
-  const rect = stage.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  state.width = Math.max(320, rect.width);
-  state.height = Math.max(240, rect.height);
+
+  const skyRect = skyPane.getBoundingClientRect();
+  state.skyWidth = Math.max(320, skyRect.width);
+  state.skyHeight = Math.max(150, skyRect.height);
+  skyCanvas.width = Math.floor(state.skyWidth * dpr);
+  skyCanvas.height = Math.floor(state.skyHeight * dpr);
+  skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const typingRect = typingPane.getBoundingClientRect();
+  state.width = Math.max(320, typingRect.width);
+  state.height = Math.max(180, typingRect.height);
   canvas.width = Math.floor(state.width * dpr);
   canvas.height = Math.floor(state.height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -264,7 +294,7 @@ function addPopup(text, color) {
     text,
     color,
     x: state.width / 2,
-    y: state.height * 0.36,
+    y: state.height * 0.22,
     life: 0.75,
     maxLife: 0.75,
   });
@@ -285,6 +315,7 @@ function handleTypedChar(ch) {
     state.comboPulse = 1;
     state.birdFlap = 1;
     state.birdHop = 1;
+    state.flapPhase = (state.flapPhase + 1) % 4;
     sound.playHit(state.combo);
 
     if (state.combo > 0 && state.combo % 50 === 0) {
@@ -448,72 +479,199 @@ function lerpRgb(c1, c2, t) {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-function drawBackground(w, h, now) {
+function drawSkyBackground(w, h, now) {
   const alt = state.birdAltitude;
   // Sky stops: 0 = daytime sky, 0.45 = stratosphere twilight, 1.0 = deep space
   const skyTop =
     alt < 0.45
-      ? lerpRgb([12, 74, 110], [30, 27, 75], alt / 0.45)
+      ? lerpRgb([14, 116, 174], [30, 27, 75], alt / 0.45)
       : lerpRgb([30, 27, 75], [2, 6, 23], (alt - 0.45) / 0.55);
   const skyBot =
     alt < 0.45
-      ? lerpRgb([14, 116, 144], [67, 56, 202], alt / 0.45)
+      ? lerpRgb([56, 189, 248], [67, 56, 202], alt / 0.45)
       : lerpRgb([67, 56, 202], [15, 23, 42], (alt - 0.45) / 0.55);
 
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  const grad = skyCtx.createLinearGradient(0, 0, 0, h);
   grad.addColorStop(0, skyTop);
   grad.addColorStop(1, skyBot);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
+  skyCtx.fillStyle = grad;
+  skyCtx.fillRect(0, 0, w, h);
 
-  // Twinkling stars (fade in above alt 0.25)
-  const starAlphaBase = Math.max(0, Math.min(1, (alt - 0.25) / 0.45));
+  // Twinkling stars (fade in above alt 0.2)
+  const starAlphaBase = Math.max(0, Math.min(1, (alt - 0.2) / 0.45));
   if (starAlphaBase > 0.01) {
     for (const s of STARS) {
       const twinkle = 0.45 + 0.55 * Math.sin(now * 0.003 + s.phase);
-      ctx.fillStyle = `rgba(248, 250, 252, ${starAlphaBase * twinkle})`;
-      ctx.beginPath();
-      ctx.arc(s.rx * w, s.ry * h, s.size, 0, Math.PI * 2);
-      ctx.fill();
+      skyCtx.fillStyle = `rgba(248, 250, 252, ${starAlphaBase * twinkle})`;
+      skyCtx.beginPath();
+      skyCtx.arc(s.rx * w, s.ry * h, s.size, 0, Math.PI * 2);
+      skyCtx.fill();
     }
   }
 
-  // Ringed planet & crescent moon in space (fade in above alt 0.7)
-  const spaceAlpha = Math.max(0, Math.min(1, (alt - 0.7) / 0.3));
-  if (spaceAlpha > 0.01) {
-    ctx.save();
-    ctx.globalAlpha = spaceAlpha * 0.85;
-    const px = w * 0.86;
-    const py = h * 0.24;
-    ctx.fillStyle = '#38bdf8';
-    ctx.beginPath();
-    ctx.arc(px, py, 22, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(165, 243, 252, 0.75)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(px, py, 38, 10, -0.35, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
+  // Crescent Moon sprite (appears at mid-high altitude)
+  const moonAlpha = Math.max(0, Math.min(1, (alt - 0.28) / 0.3));
+  if (moonAlpha > 0.01 && SPRITES.moon.complete && SPRITES.moon.naturalWidth > 0) {
+    skyCtx.save();
+    skyCtx.globalAlpha = moonAlpha * 0.92;
+    const mSize = Math.min(96, h * 0.36);
+    skyCtx.drawImage(SPRITES.moon, w * 0.72 - mSize / 2, h * 0.32 - mSize / 2 + alt * 18, mSize, mSize);
+    skyCtx.restore();
   }
 
-  // Soft clouds (fade out as bird enters space)
-  const cloudAlpha = Math.max(0, 1 - alt * 1.45) * 0.26;
-  if (cloudAlpha > 0.01) {
-    ctx.save();
-    ctx.fillStyle = `rgba(255, 255, 255, ${cloudAlpha})`;
+  // Ringed Planet sprite (appears in outer space)
+  const spaceAlpha = Math.max(0, Math.min(1, (alt - 0.65) / 0.3));
+  if (spaceAlpha > 0.01 && SPRITES.planet.complete && SPRITES.planet.naturalWidth > 0) {
+    skyCtx.save();
+    skyCtx.globalAlpha = spaceAlpha * 0.95;
+    const pSize = Math.min(116, h * 0.42);
+    skyCtx.drawImage(SPRITES.planet, w * 0.86 - pSize / 2, h * 0.48 - pSize / 2, pSize, pSize);
+    skyCtx.restore();
+  }
+
+  // Cloud sprites (fade out as bird enters space)
+  const cloudAlpha = Math.max(0, 1 - alt * 1.35) * 0.88;
+  if (cloudAlpha > 0.01 && SPRITES.cloud.complete && SPRITES.cloud.naturalWidth > 0) {
+    skyCtx.save();
+    skyCtx.globalAlpha = cloudAlpha;
     for (const c of CLOUDS) {
-      const cx = ((c.rx + (now * 0.00002 * c.speed * 60)) % 1.2 - 0.1) * w;
-      const cy = c.ry * h + alt * h * 0.35;
-      const r = 24 * c.scale;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, 0, Math.PI * 2);
-      ctx.arc(cx + r * 0.9, cy - r * 0.25, r * 0.85, 0, Math.PI * 2);
-      ctx.arc(cx + r * 1.7, cy, r * 0.75, 0, Math.PI * 2);
-      ctx.fill();
+      const cw = 96 * c.scale;
+      const cx = (((c.rx + now * 0.000018 * c.speed * 60) % 1.25) - 0.12) * w;
+      const cy = c.ry * h + alt * h * 0.4;
+      skyCtx.drawImage(SPRITES.cloud, cx - cw / 2, cy - cw / 2, cw, cw);
     }
-    ctx.restore();
+    skyCtx.restore();
   }
+}
+
+function drawSkyBird(w, h, now) {
+  const groundY = h * 0.80;
+  const spaceY = h * 0.34;
+  const trackX = 24;
+
+  // Altitude gauge on left edge
+  skyCtx.save();
+  skyCtx.strokeStyle = 'rgba(248, 250, 252, 0.28)';
+  skyCtx.lineWidth = 3;
+  skyCtx.lineCap = 'round';
+  skyCtx.beginPath();
+  skyCtx.moveTo(trackX, spaceY);
+  skyCtx.lineTo(trackX, groundY);
+  skyCtx.stroke();
+
+  const markerY = groundY - (groundY - spaceY) * state.birdAltitude;
+  skyCtx.strokeStyle = state.birdAltitude >= 0.95 ? '#fde047' : '#fb923c';
+  skyCtx.beginPath();
+  skyCtx.moveTo(trackX, groundY);
+  skyCtx.lineTo(trackX, markerY);
+  skyCtx.stroke();
+
+  skyCtx.font = '14px system-ui, sans-serif';
+  skyCtx.textAlign = 'center';
+  skyCtx.textBaseline = 'middle';
+  skyCtx.fillText('🌌', trackX, spaceY - 14);
+  skyCtx.fillText('🌱', trackX, groundY + 14);
+
+  // Bird position in upper pane
+  const birdX = Math.max(85, w * 0.28 + state.birdAltitude * w * 0.22);
+  const hopOffset = Math.sin(state.birdHop * Math.PI) * 14;
+  const gentleBob = Math.sin(now * 0.004) * 4;
+  const birdY = markerY - hopOffset + gentleBob;
+
+  // Stardust trail near/in space
+  if (state.birdAltitude >= 0.72) {
+    skyCtx.fillStyle = state.birdAltitude >= 0.98 ? '#fde047' : '#67e8f9';
+    for (let i = 1; i <= 4; i++) {
+      skyCtx.globalAlpha = 0.78 - i * 0.16;
+      skyCtx.beginPath();
+      skyCtx.arc(birdX - 30 - i * 12, birdY + Math.sin(now * 0.01 + i) * 4, 3.5 - i * 0.5, 0, Math.PI * 2);
+      skyCtx.fill();
+    }
+    skyCtx.globalAlpha = 1;
+  }
+
+  // Choose flapping sprite frame
+  let sprite = SPRITES.birdMid;
+  if (state.birdFlap > 0) {
+    const cycle = [SPRITES.birdUp, SPRITES.birdMid, SPRITES.birdDown, SPRITES.birdMid];
+    sprite = cycle[state.flapPhase % cycle.length];
+  } else if (Math.sin(now * 0.006) > 0.65) {
+    sprite = SPRITES.birdUp;
+  }
+
+  const birdSize = Math.min(104, Math.max(68, h * 0.34));
+  if (sprite.complete && sprite.naturalWidth > 0) {
+    skyCtx.translate(birdX, birdY);
+    skyCtx.rotate(-state.birdHop * 0.12);
+    skyCtx.drawImage(sprite, -birdSize / 2, -birdSize / 2, birdSize, birdSize);
+  }
+  skyCtx.restore();
+}
+
+function drawSkyHud(w) {
+  const pad = Math.min(28, w * 0.04);
+  const barW = w - pad * 2;
+  const ratio = Math.max(0, Math.min(1, state.timeLeft / state.timeLimit));
+
+  // Timer progress bar
+  skyCtx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+  skyCtx.beginPath();
+  skyCtx.roundRect(pad, 12, barW, 9, 5);
+  skyCtx.fill();
+
+  const barColor = ratio > 0.35 ? '#22d3ee' : ratio > 0.15 ? '#fbbf24' : '#fb7185';
+  if (ratio > 0) {
+    skyCtx.fillStyle = barColor;
+    skyCtx.beginPath();
+    skyCtx.roundRect(pad, 12, Math.max(10, barW * ratio), 9, 5);
+    skyCtx.fill();
+  }
+
+  // Stats row (icon-first visual HUD)
+  const statsY = 44;
+  const totalKeys = state.correctKeys + state.missKeys;
+  const acc = totalKeys > 0 ? Math.round((state.correctKeys / totalKeys) * 100) : 100;
+
+  skyCtx.textBaseline = 'middle';
+
+  // Left: Timer & Words Cleared
+  skyCtx.textAlign = 'left';
+  skyCtx.fillStyle = barColor;
+  skyCtx.font = '800 20px Inter, system-ui, sans-serif';
+  skyCtx.fillText(`⏱️ ${state.timeLeft.toFixed(1)}s`, pad, statsY);
+
+  skyCtx.fillStyle = '#e2e8f0';
+  skyCtx.font = '700 16px Inter, system-ui, sans-serif';
+  skyCtx.fillText(`✅ ${state.wordsCleared}`, pad + 108, statsY);
+
+  // Right: Score, Combo, Accuracy
+  skyCtx.textAlign = 'right';
+  skyCtx.fillStyle = '#f8fafc';
+  skyCtx.font = '800 20px Inter, system-ui, sans-serif';
+  skyCtx.fillText(`⭐ ${state.score.toLocaleString()}`, w - pad, statsY);
+
+  const comboScale = 1 + state.comboPulse * 0.18;
+  skyCtx.save();
+  skyCtx.translate(w - pad - 110, statsY);
+  skyCtx.scale(comboScale, comboScale);
+  skyCtx.fillStyle = state.combo >= 10 ? '#fbbf24' : '#34d399';
+  skyCtx.font = '800 17px Inter, system-ui, sans-serif';
+  skyCtx.fillText(`🔥 ${state.combo}`, 0, 0);
+  skyCtx.restore();
+
+  if (w > 520) {
+    skyCtx.fillStyle = '#cbd5e1';
+    skyCtx.font = '700 14px Inter, system-ui, sans-serif';
+    skyCtx.fillText(`🎯 ${acc}%`, w - pad - 188, statsY);
+  }
+}
+
+function drawTypingBackground(w, h) {
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.4, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+  grad.addColorStop(0, '#131d36');
+  grad.addColorStop(1, '#090e1a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
 
   // Subtle grid
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
@@ -531,188 +689,19 @@ function drawBackground(w, h, now) {
   ctx.stroke();
 }
 
-function drawBird(w, h, now) {
-  const groundY = h * 0.84;
-  const spaceY = h * 0.22;
-  const trackX = 20;
-
-  // Altitude gauge on left edge
-  ctx.save();
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.22)';
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(trackX, spaceY);
-  ctx.lineTo(trackX, groundY);
-  ctx.stroke();
-
-  const markerY = groundY - (groundY - spaceY) * state.birdAltitude;
-  ctx.strokeStyle = state.birdAltitude >= 0.95 ? '#fde047' : '#22d3ee';
-  ctx.beginPath();
-  ctx.moveTo(trackX, groundY);
-  ctx.lineTo(trackX, markerY);
-  ctx.stroke();
-
-  ctx.font = '14px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('🌌', trackX, spaceY - 14);
-  ctx.fillText('🌱', trackX, groundY + 14);
-
-  // Bird position
-  const cardW = Math.min(720, w - 32);
-  const cardLeft = (w - cardW) / 2;
-  const birdX = cardLeft > 72 ? Math.max(58, cardLeft * 0.55) : Math.max(50, w * 0.09);
-  const hopOffset = Math.sin(state.birdHop * Math.PI) * 10;
-  const gentleBob = Math.sin(now * 0.004) * 3;
-  const birdY = markerY - hopOffset + gentleBob;
-
-  // Stardust trail near/in space
-  if (state.birdAltitude >= 0.75) {
-    ctx.fillStyle = state.birdAltitude >= 0.98 ? '#fde047' : '#67e8f9';
-    for (let i = 1; i <= 3; i++) {
-      ctx.globalAlpha = 0.7 - i * 0.18;
-      ctx.beginPath();
-      ctx.arc(birdX - 18 - i * 9, birdY + Math.sin(now * 0.01 + i) * 3, 3 - i * 0.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  ctx.translate(birdX, birdY);
-
-  // Tail feathers
-  ctx.fillStyle = '#0284c7';
-  ctx.beginPath();
-  ctx.moveTo(-12, 2);
-  ctx.lineTo(-24, -5);
-  ctx.lineTo(-21, 5);
-  ctx.closePath();
-  ctx.fill();
-
-  // Body
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.ellipse(0, 2, 15, 11, -0.1, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Belly highlight
-  ctx.fillStyle = '#e0f2fe';
-  ctx.beginPath();
-  ctx.ellipse(2, 5, 10, 6, -0.1, 0, Math.PI);
-  ctx.fill();
-
-  // Head
-  ctx.fillStyle = '#38bdf8';
-  ctx.beginPath();
-  ctx.arc(10, -6, 8.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Eye
-  ctx.fillStyle = '#0f172a';
-  ctx.beginPath();
-  ctx.arc(13, -7.5, 2.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(13.7, -8.2, 0.8, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Beak
-  ctx.fillStyle = '#fb923c';
-  ctx.beginPath();
-  ctx.moveTo(17, -7);
-  ctx.lineTo(24, -4.5);
-  ctx.lineTo(17, -2);
-  ctx.closePath();
-  ctx.fill();
-
-  // Animated flapping wing (flaps sharply on keystroke, gentle glide when idle)
-  const flapAngle =
-    state.birdFlap > 0
-      ? Math.sin(state.birdFlap * Math.PI * 2.5) * 0.95 - 0.35
-      : Math.sin(now * 0.005) * 0.2 - 0.15;
-  ctx.save();
-  ctx.translate(-2, 0);
-  ctx.rotate(flapAngle);
-  ctx.fillStyle = '#0ea5e9';
-  ctx.beginPath();
-  ctx.ellipse(-2, -4, 9, 5, -0.3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.restore();
-}
-
 function drawRoundedRect(x, y, w, h, r) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
-}
-
-function drawHud(w) {
-  const pad = Math.min(28, w * 0.04);
-  const barW = w - pad * 2;
-  const ratio = Math.max(0, Math.min(1, state.timeLeft / state.timeLimit));
-
-  // Timer progress bar
-  ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
-  drawRoundedRect(pad, 16, barW, 10, 5);
-  ctx.fill();
-
-  const barColor = ratio > 0.35 ? '#22d3ee' : ratio > 0.15 ? '#fbbf24' : '#fb7185';
-  if (ratio > 0) {
-    ctx.fillStyle = barColor;
-    drawRoundedRect(pad, 16, Math.max(10, barW * ratio), 10, 5);
-    ctx.fill();
-  }
-
-  // Stats row (icon-first visual HUD)
-  const statsY = 52;
-  const totalKeys = state.correctKeys + state.missKeys;
-  const acc = totalKeys > 0 ? Math.round((state.correctKeys / totalKeys) * 100) : 100;
-
-  ctx.textBaseline = 'middle';
-
-  // Left: Timer & Words Cleared
-  ctx.textAlign = 'left';
-  ctx.fillStyle = barColor;
-  ctx.font = '800 21px Inter, system-ui, sans-serif';
-  ctx.fillText(`⏱️ ${state.timeLeft.toFixed(1)}s`, pad, statsY);
-
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '700 17px Inter, system-ui, sans-serif';
-  ctx.fillText(`✅ ${state.wordsCleared}`, pad + 112, statsY);
-
-  // Right: Score, Combo, Accuracy
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '800 21px Inter, system-ui, sans-serif';
-  ctx.fillText(`⭐ ${state.score.toLocaleString()}`, w - pad, statsY);
-
-  const comboScale = 1 + state.comboPulse * 0.18;
-  ctx.save();
-  ctx.translate(w - pad - 115, statsY);
-  ctx.scale(comboScale, comboScale);
-  ctx.fillStyle = state.combo >= 10 ? '#fbbf24' : '#34d399';
-  ctx.font = '800 18px Inter, system-ui, sans-serif';
-  ctx.fillText(`🔥 ${state.combo}`, 0, 0);
-  ctx.restore();
-
-  if (w > 520) {
-    ctx.fillStyle = '#94a3b8';
-    ctx.font = '700 15px Inter, system-ui, sans-serif';
-    ctx.fillText(`🎯 ${acc}%`, w - pad - 195, statsY);
-  }
 }
 
 function drawWordCard(w, h, now) {
   if (!state.matcher) return;
 
   const shakeX = state.shakeTime > 0 ? Math.sin(now * 0.09) * 8 * (state.shakeTime / 0.22) : 0;
-  const cardW = Math.min(720, w - 32);
-  const cardH = Math.min(260, Math.max(190, h * 0.44));
+  const cardW = Math.min(760, w - 32);
+  const cardH = Math.min(230, Math.max(155, h - 28));
   const cardX = (w - cardW) / 2 + shakeX;
-  const cardY = (h - cardH) / 2 + 12;
+  const cardY = (h - cardH) / 2;
 
   // Card background
   ctx.save();
@@ -916,10 +905,12 @@ function tick(now) {
     }
   }
 
-  drawBackground(state.width, state.height, now);
+  drawSkyBackground(state.skyWidth, state.skyHeight, now);
+  drawTypingBackground(state.width, state.height);
+
   if (state.mode === MODE.PLAYING || state.mode === MODE.PAUSED || state.mode === MODE.FINISH) {
-    drawBird(state.width, state.height, now);
-    drawHud(state.width);
+    drawSkyBird(state.skyWidth, state.skyHeight, now);
+    drawSkyHud(state.skyWidth);
     drawWordCard(state.width, state.height, now);
     drawPopups();
   }
