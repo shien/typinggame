@@ -1,10 +1,137 @@
 <!doctype html>
-<html>
-    <head>
-        <meta charset="UTF-8">
-    </head>
-    <body style="margin:0; padding: 0:">
-        <canvas id="typinggame" width="400" height="300"></canvas>
-        <script type="text/javascript" src="typinggame.js"></script>
-    </body>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>タイピングゲーム — Kuina Tech</title>
+  <meta name="theme-color" content="#0b1120" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="back-link" href="../../index.html">← Kuina Tech</a>
+        <h1 class="game-title">
+          <span aria-hidden="true">⌨️</span>
+          <span>TYPING GAME</span>
+        </h1>
+      </div>
+      <div class="topbar-right">
+        <div class="best-pill" title="自己ベスト">
+          <span>BEST</span>
+          <span id="bestScoreValue">0</span>
+        </div>
+        <button id="btnMute" class="icon-btn" type="button" aria-label="サウンド切り替え" title="サウンド切り替え">
+          🔊
+        </button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <canvas id="typinggame"></canvas>
+      <input
+        id="mobileInput"
+        class="mobile-input"
+        type="text"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        aria-label="タイピング入力"
+      />
+
+      <!-- Start Overlay -->
+      <section id="startOverlay" class="overlay" aria-label="ゲーム設定">
+        <div class="card">
+          <div class="card-badge">CANVAS SPEED TYPING</div>
+          <h2>タイピングゲーム</h2>
+          <p class="card-desc">
+            表示されることばを制限時間内にタイプしよう！<br />
+            ミスなしでコンボが伸びてスコアがアップします。
+          </p>
+
+          <div class="option-group">
+            <span class="option-label">コース</span>
+            <div class="chip-row cols-2" id="packSelector">
+              <button class="chip-btn active" type="button" data-pack="japanese">🇯🇵 にほんご</button>
+              <button class="chip-btn" type="button" data-pack="characters">✨ キャラ＆きもち</button>
+              <button class="chip-btn" type="button" data-pack="en-words">📘 英語・単語 (TOEIC)</button>
+              <button class="chip-btn" type="button" data-pack="en-sentences">💬 英語・例文</button>
+            </div>
+          </div>
+
+          <div class="option-group hidden" id="enModeGroup">
+            <span class="option-label">出題モード（英語）</span>
+            <div class="chip-row cols-2" id="enModeSelector">
+              <button class="chip-btn active" type="button" data-mode="normal">📖 通常モード</button>
+              <button class="chip-btn" type="button" data-mode="test">🧪 テスト（意味のみ）</button>
+            </div>
+            <div class="hint-line" style="margin-top: 6px;">
+              🔵🔵🔵 → 3回ミスで 🔴🔴🔴 💡 単語ヒントを表示
+            </div>
+          </div>
+
+          <div class="option-group">
+            <span class="option-label">制限時間</span>
+            <div class="chip-row" id="timeSelector">
+              <button class="chip-btn" type="button" data-time="30">⏱️ 30秒</button>
+              <button class="chip-btn active" type="button" data-time="60">⏱️ 60秒</button>
+              <button class="chip-btn" type="button" data-time="90">⏱️ 90秒</button>
+            </div>
+          </div>
+
+          <button id="btnStart" class="primary-btn" type="button">
+            🚀 スタート (Enter / Space)
+          </button>
+          <div class="hint-line">
+            ※ 日本語は「SHI / SI」「CHI / TI」「TSU / TU」などの別表記にも対応しています
+          </div>
+        </div>
+      </section>
+
+      <!-- Result Overlay -->
+      <section id="resultOverlay" class="overlay hidden" aria-label="リザルト">
+        <div class="card">
+          <div class="card-badge">RESULT</div>
+          <div class="rank-row">
+            <div id="resultRank" class="rank-badge">A</div>
+            <div>
+              <h2 id="resultScoreTitle" style="margin: 0; font-size: 1.9rem;">0 pts</h2>
+              <span id="newBestPill" class="new-best-pill hidden">🎉 NEW BEST!</span>
+            </div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div id="statWords" class="stat-value">0</div>
+              <div class="stat-label">✅ クリア数</div>
+            </div>
+            <div class="stat-box">
+              <div id="statMaxCombo" class="stat-value">0</div>
+              <div class="stat-label">🔥 最大コンボ</div>
+            </div>
+            <div class="stat-box">
+              <div id="statKpm" class="stat-value">0</div>
+              <div class="stat-label">⚡ 速度 (KPM)</div>
+            </div>
+            <div class="stat-box">
+              <div id="statAccuracy" class="stat-value">100%</div>
+              <div class="stat-label">🎯 正確率</div>
+            </div>
+          </div>
+
+          <button id="btnRetry" class="primary-btn" type="button">
+            🔄 もういちど (Enter / Space)
+          </button>
+          <button id="btnBackToTitle" class="secondary-btn" type="button">
+            📋 コースをかえる (Esc)
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="typinggame.js"></script>
+</body>
 </html>
