@@ -258,11 +258,15 @@ function showTitle() {
 
 function computeRank(kpm, accuracy) {
   const weighted = kpm * (accuracy / 100);
-  if (weighted >= 240) return 'S';
-  if (weighted >= 170) return 'A';
-  if (weighted >= 110) return 'B';
-  if (weighted >= 60) return 'C';
+  if (weighted >= 480) return 'S';
+  if (weighted >= 320) return 'A';
+  if (weighted >= 190) return 'B';
+  if (weighted >= 95) return 'C';
   return 'D';
+}
+
+function getSpaceThreshold() {
+  return Math.max(8000, state.timeLimit * 180);
 }
 
 function formatAltitude(alt) {
@@ -309,8 +313,7 @@ function finishGame() {
   statAccuracyEl.textContent = `${accuracy}%`;
   statBonusTimeEl.textContent = `+${state.bonusTimeAdded}s`;
 
-  const spaceThreshold = Math.max(4000, state.timeLimit * 90);
-  const finalAlt = Math.max(state.birdAltitude, Math.min(1, state.score / spaceThreshold));
+  const finalAlt = Math.max(state.birdAltitude, Math.min(1, state.score / getSpaceThreshold()));
   statAltitudeEl.textContent = formatAltitude(finalAlt);
 
   const topMissed = Object.entries(state.missCharCounts)
@@ -1144,8 +1147,7 @@ function tick(now) {
   if (state.birdHop > 0) {
     state.birdHop = Math.max(0, state.birdHop - dt * 5);
   }
-  const spaceThreshold = Math.max(4000, state.timeLimit * 90);
-  const targetAlt = Math.min(1, state.score / spaceThreshold);
+  const targetAlt = Math.min(1, state.score / getSpaceThreshold());
   state.birdAltitude += (targetAlt - state.birdAltitude) * Math.min(1, dt * 3.5);
 
   for (let i = state.popups.length - 1; i >= 0; i--) {
