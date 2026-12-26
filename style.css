@@ -176,15 +176,15 @@ body {
 
 .sky-pane {
   position: relative;
-  flex: 0 0 46%;
-  min-height: 165px;
+  flex: 1 1 auto;
+  min-height: 210px;
   overflow: hidden;
   border-bottom: 2px solid rgba(56, 189, 248, 0.35);
 }
 
 .typing-pane {
   position: relative;
-  flex: 1 1 54%;
+  flex: 0 0 clamp(210px, 34dvh, 270px);
   min-height: 195px;
   overflow: hidden;
   background: #090e1a;

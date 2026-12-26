@@ -90,6 +90,9 @@ let state = {
   birdFlap: 0,
   birdHop: 0,
   flapPhase: 0,
+  achievedBodies: new Set(),
+  skyBanners: [],
+  comboBanners: [],
   popups: [],
   skyWidth: 800,
   skyHeight: 260,
@@ -214,6 +217,9 @@ function startGame() {
   state.birdAltitude = 0;
   state.birdFlap = 0;
   state.birdHop = 0;
+  state.achievedBodies = new Set();
+  state.skyBanners = [];
+  state.comboBanners = [];
   state.popups = [];
   state.queue = buildQuestionQueue();
   state.queueIndex = 0;
@@ -337,6 +343,32 @@ function addPopup(text, color) {
   });
 }
 
+function addSkyBanner(text, color = '#fde047') {
+  state.skyBanners.push({
+    text,
+    color,
+    life: 1.6,
+    maxLife: 1.6,
+  });
+}
+
+function addComboBanner(text, combo) {
+  const color =
+    combo >= 50
+      ? '#fb7185'
+      : combo >= 30
+        ? '#fde047'
+        : combo >= 20
+          ? '#34d399'
+          : '#22d3ee';
+  state.comboBanners.push({
+    text,
+    color,
+    life: 0.85,
+    maxLife: 0.85,
+  });
+}
+
 function handleTypedChar(ch) {
   if (state.mode !== MODE.PLAYING || !state.matcher) return;
 
@@ -354,6 +386,10 @@ function handleTypedChar(ch) {
     state.birdHop = 1;
     state.flapPhase = (state.flapPhase + 1) % 4;
     sound.playHit(state.combo);
+
+    if (state.combo >= 10 && state.combo % 10 === 0) {
+      addComboBanner(`${state.combo} combo !`, state.combo);
+    }
 
     if (state.combo > 0 && state.combo % 50 === 0) {
       state.timeLeft += 1;
@@ -954,7 +990,7 @@ function drawWordCard(w, h, now) {
 
   const shakeX = state.shakeTime > 0 ? Math.sin(now * 0.09) * 8 * (state.shakeTime / 0.22) : 0;
   const cardW = Math.min(760, w - 32);
-  const cardH = Math.min(230, Math.max(155, h - 28));
+  const cardH = Math.min(205, Math.max(145, h - 24));
   const cardX = (w - cardW) / 2 + shakeX;
   const cardY = (h - cardH) / 2;
 
@@ -1123,6 +1159,73 @@ function drawPopups() {
   }
 }
 
+function drawSkyBanners(w, h) {
+  for (const b of state.skyBanners) {
+    const progress = 1 - b.life / b.maxLife;
+    const alpha = progress < 0.15 ? progress / 0.15 : progress > 0.75 ? (1 - progress) / 0.25 : 1;
+    const scale = progress < 0.15 ? 0.75 + 0.3 * (progress / 0.15) : 1.05 - progress * 0.05;
+
+    skyCtx.save();
+    skyCtx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    skyCtx.translate(w / 2, h * 0.54);
+    skyCtx.scale(scale, scale);
+    skyCtx.textAlign = 'center';
+    skyCtx.textBaseline = 'middle';
+    const fontSize = Math.min(48, Math.max(26, w * 0.056));
+    skyCtx.font = `900 ${fontSize}px "M PLUS Rounded 1c", Inter, system-ui, sans-serif`;
+    skyCtx.lineJoin = 'round';
+    skyCtx.miterLimit = 2;
+    skyCtx.shadowColor = 'rgba(253, 224, 71, 0.85)';
+    skyCtx.shadowBlur = 18;
+    skyCtx.lineWidth = 9;
+    skyCtx.strokeStyle = '#0f172a';
+    skyCtx.strokeText(b.text, 0, 0);
+    skyCtx.fillStyle = b.color;
+    skyCtx.fillText(b.text, 0, 0);
+    skyCtx.restore();
+  }
+}
+
+function drawSkyComboBanners(w, h) {
+  for (const b of state.comboBanners) {
+    const progress = 1 - b.life / b.maxLife;
+    const alpha = progress < 0.18 ? progress / 0.18 : 1 - (progress - 0.18) / 0.82;
+    const scale = progress < 0.2 ? 0.55 + 0.6 * (progress / 0.2) : 1.15 - (progress - 0.2) * 0.12;
+    const cx = w / 2;
+    const cy = h - 46;
+
+    // Expanding shockwave ring in upper sky pane
+    skyCtx.save();
+    skyCtx.globalAlpha = Math.max(0, (1 - progress) * 0.75);
+    skyCtx.strokeStyle = b.color;
+    skyCtx.lineWidth = 4;
+    skyCtx.beginPath();
+    skyCtx.arc(cx, cy, 28 + progress * 120, 0, Math.PI * 2);
+    skyCtx.stroke();
+    skyCtx.restore();
+
+    // Upright (non-italic) bold outlined combo text in upper sky pane
+    skyCtx.save();
+    skyCtx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    skyCtx.translate(cx, cy);
+    skyCtx.scale(scale, scale);
+    skyCtx.textAlign = 'center';
+    skyCtx.textBaseline = 'middle';
+    const fontSize = Math.min(64, Math.max(34, w * 0.075));
+    skyCtx.font = `900 ${fontSize}px "M PLUS Rounded 1c", Inter, system-ui, sans-serif`;
+    skyCtx.lineJoin = 'round';
+    skyCtx.miterLimit = 2;
+    skyCtx.shadowColor = b.color;
+    skyCtx.shadowBlur = 22;
+    skyCtx.lineWidth = 10;
+    skyCtx.strokeStyle = '#0f172a';
+    skyCtx.strokeText(b.text, 0, 0);
+    skyCtx.fillStyle = b.color;
+    skyCtx.fillText(b.text, 0, 0);
+    skyCtx.restore();
+  }
+}
+
 function tick(now) {
   const dt = state.lastFrameTime ? Math.min(0.1, (now - state.lastFrameTime) / 1000) : 0;
   state.lastFrameTime = now;
@@ -1150,6 +1253,23 @@ function tick(now) {
   const targetAlt = Math.min(1, state.score / getSpaceThreshold());
   state.birdAltitude += (targetAlt - state.birdAltitude) * Math.min(1, dt * 3.5);
 
+  if (state.mode === MODE.PLAYING) {
+    for (const body of SOLAR_BODIES) {
+      if (state.birdAltitude >= body.alt && !state.achievedBodies.has(body.id)) {
+        state.achievedBodies.add(body.id);
+        addSkyBanner(`${body.label} achieved !`, '#fde047');
+      }
+    }
+  }
+
+  for (let i = state.skyBanners.length - 1; i >= 0; i--) {
+    state.skyBanners[i].life -= dt;
+    if (state.skyBanners[i].life <= 0) state.skyBanners.splice(i, 1);
+  }
+  for (let i = state.comboBanners.length - 1; i >= 0; i--) {
+    state.comboBanners[i].life -= dt;
+    if (state.comboBanners[i].life <= 0) state.comboBanners.splice(i, 1);
+  }
   for (let i = state.popups.length - 1; i >= 0; i--) {
     const p = state.popups[i];
     p.y -= dt * 42;
@@ -1165,6 +1285,8 @@ function tick(now) {
   if (state.mode === MODE.PLAYING || state.mode === MODE.PAUSED || state.mode === MODE.FINISH) {
     drawSkyBird(state.skyWidth, state.skyHeight, now);
     drawSkyHud(state.skyWidth);
+    drawSkyBanners(state.skyWidth, state.skyHeight);
+    drawSkyComboBanners(state.skyWidth, state.skyHeight);
     drawWordCard(state.width, state.height, now);
     drawPopups();
   }
